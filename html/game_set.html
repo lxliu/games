@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="舒尔特对战">
+    <meta name="theme-color" content="#f5f7fa">
+    <title>舒尔特方格 - 全屏版</title>
+    <style>
+        :root {
+            --bg-color: #f5f7fa;
+            --grid-bg: #fff;
+            --cell-bg: #e0e4e8;
+            --cell-active: #ff5252;
+            --cell-text: #2c3e50;
+            --primary: #2196F3;
+            --p1-color: #FF9800;
+            --p2-color: #4CAF50;
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+            /* 禁止长按弹出菜单 */
+            -webkit-touch-callout: none;
+        }
+
+        body {
+            margin: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-color);
+            height: 100dvh;
+            width: 100vw;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            /* PWA 模式下，状态栏会悬浮在内容上方
+               因此需要增加一点顶部 padding 防止遮挡设置栏
+            */
+            padding-top: max(env(safe-area-inset-top), 15px);
+            padding-bottom: env(safe-area-inset-bottom, 20px);
+        }
+
+        /* --- 顶部设置栏 --- */
+        .settings-bar {
+            flex: 0 0 auto;
+            padding: 8px 10px;
+            background: #fff;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 15px;
+            z-index: 100;
+            height: 50px;
+            border-radius: 0 0 12px 12px;
+        }
+
+        select {
+            padding: 5px 8px;
+            font-size: 0.9rem;
+            border-radius: 8px;
+            border: 1px solid #ddd;
+            background-color: #f9f9f9;
+        }
+
+        /* --- 游戏主区域 --- */
+        .game-area {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            overflow: hidden;
+            width: 100%;
+            padding: 5px;
+        }
+
+        .mode-1p .game-area {
+            justify-content: center;
+        }
+
+        .player-container {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+            width: 100%;
+            flex: 1 1 0;
+            min-height: 0;
+            padding: 2px 0;
+        }
+
+        .mode-2p #p1-container {
+            transform: rotate(180deg);
+            border-bottom: 1px dashed rgba(0,0,0,0.1);
+        }
+        .mode-1p #p1-container { display: none; }
+
+        .mode-1p #p2-container {
+            order: 1;
+            flex: 2 1 auto;
+            justify-content: center;
+        }
+
+        /* --- 信息面板 --- */
+        .info-panel {
+            margin-bottom: 5px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            flex: 0 0 auto;
+            z-index: 10;
+        }
+
+        .timer {
+            font-size: 1.8rem;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+            color: #333;
+            background: rgba(255,255,255,0.6);
+            padding: 0 10px;
+            border-radius: 8px;
+        }
+
+        .mode-2p .timer { font-size: 1.2rem; }
+
+        .next-hint {
+            font-size: 0.8rem;
+            color: #666;
+        }
+
+        /* --- 网格系统 --- */
+        .grid-wrapper {
+            flex: 1 1 auto;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            min-height: 0;
+        }
+
+        .grid {
+            display: grid;
+            gap: 4px;
+            background: var(--grid-bg);
+            padding: 6px;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+            width: auto;
+            height: 100%;
+            aspect-ratio: 1 / 1;
+        }
+
+        /* 尺寸限制 */
+        .mode-1p .grid {
+            max-height: 55dvh;
+            max-width: 90vw;
+        }
+
+        .mode-2p .grid {
+            max-height: 35dvh;
+            max-width: 80vw;
+        }
+
+        .cols-3 { grid-template-columns: repeat(3, 1fr); }
+        .cols-4 { grid-template-columns: repeat(4, 1fr); }
+        .cols-5 { grid-template-columns: repeat(5, 1fr); }
+
+        .cell {
+            background-color: var(--cell-bg);
+            border-radius: 6px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-weight: bold;
+            color: var(--cell-text);
+            cursor: pointer;
+            position: relative;
+            font-size: clamp(0.8rem, 4.5vmin, 2.5rem);
+        }
+
+        .cell:active { transform: scale(0.92); }
+        .cell.correct { background-color: var(--cell-active); color: white; }
+        .shake { animation: shake 0.4s cubic-bezier(.36,.07,.19,.97) both; }
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-2px, 0, 0); }
+            20%, 80% { transform: translate3d(4px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
+            40%, 60% { transform: translate3d(4px, 0, 0); }
+        }
+
+        /* --- 中控按钮栏 --- */
+        .controls-bar {
+            flex: 0 0 auto;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 15px;
+            z-index: 50;
+            height: 60px;
+        }
+
+        .mode-1p .controls-bar {
+            order: 99;
+            width: 100%;
+            background: rgba(245, 247, 250, 0.95);
+            border-top: 1px solid rgba(0,0,0,0.05);
+            padding-top: 5px;
+        }
+
+        .mode-2p .controls-bar {
+            height: 44px;
+            gap: 10px;
+        }
+
+        .btn {
+            border: none;
+            padding: 0 20px;
+            height: 40px;
+            border-radius: 20px;
+            font-size: 0.95rem;
+            font-weight: 600;
+            cursor: pointer;
+            color: white;
+            min-width: 80px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.15);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .btn:active { transform: translateY(2px); }
+        .btn:disabled { background-color: #d1d5db; box-shadow: none; opacity: 0.8; }
+
+        .btn-start { background-color: var(--primary); }
+        .btn-pause { background-color: #FFC107; color: #333; }
+        .btn-end { background-color: #F44336; }
+
+        /* --- 遮罩层与结束界面 --- */
+        .mask, .finished-overlay {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 20;
+            border-radius: 12px;
+            backdrop-filter: blur(2px);
+            text-align: center;
+            transition: all 0.2s;
+        }
+
+        .mask {
+            background: rgba(255, 255, 255, 0.9);
+            font-size: 1.5rem;
+            color: #555;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        .mask:active {
+            background: rgba(230, 230, 230, 0.9);
+            transform: scale(0.98);
+        }
+
+        .finished-overlay {
+            background: rgba(76, 175, 80, 0.95);
+            color: white;
+            flex-direction: column;
+            z-index: 25;
+            display: none;
+        }
+        .hidden { display: none !important; }
+
+        .btn-restart {
+            margin-top: 15px;
+            background-color: #fff;
+            color: var(--primary);
+            border: none;
+            padding: 8px 24px;
+            border-radius: 20px;
+            font-weight: bold;
+            font-size: 1rem;
+            cursor: pointer;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+            display: none;
+        }
+        .btn-restart:active { transform: scale(0.95); }
+
+        .mode-2p #finish-1 .btn-restart { transform: rotate(180deg); }
+        .mode-2p #finish-1 .btn-restart:active { transform: rotate(180deg) scale(0.95); }
+
+        .waiting-text {
+            font-size: 1rem;
+            opacity: 0.9;
+            margin-top: 10px;
+            font-style: italic;
+        }
+
+    </style>
+</head>
+<body class="mode-1p">
+
+<div class="settings-bar">
+    <select id="modeSelect" onchange="changeMode()">
+        <option value="1" selected>👤 单人模式</option>
+        <option value="2">👥 双人对战</option>
+    </select>
+    <select id="diffSelect" onchange="resetGame()">
+        <option value="3">3阶 (3x3)</option>
+        <option value="4">4阶 (4x4)</option>
+        <option value="5">5阶 (5x5)</option>
+    </select>
+</div>
+
+<div class="game-area">
+    <div id="p1-container" class="player-container">
+        <div class="info-panel">
+            <div class="timer" id="timer-1">00:00.00</div>
+            <div class="next-hint" style="color:var(--p1-color)">玩家1 找: <span id="next-1">1</span></div>
+        </div>
+        <div class="grid-wrapper">
+            <div id="grid-1" class="grid cols-3"></div>
+        </div>
+        <div id="mask-1" class="mask" onclick="tryStartGame()">点击开始</div>
+
+        <div id="finish-1" class="finished-overlay">
+            <span style="font-size:1.2rem">🎉 玩家1 完成!</span>
+            <span id="final-time-1" style="font-weight:bold; font-size: 1.5rem; margin: 5px 0;"></span>
+            <div id="wait-msg-1" class="waiting-text">等待对手完成...</div>
+            <button id="restart-btn-1" class="btn-restart" onclick="startGame()">重新开始</button>
+        </div>
+    </div>
+
+    <div class="controls-bar">
+        <button id="btnStart" class="btn btn-start" onclick="startGame()">开始</button>
+        <button id="btnPause" class="btn btn-pause" onclick="togglePause()" disabled>暂停</button>
+        <button id="btnEnd" class="btn btn-end" onclick="endGame()" disabled>结束</button>
+    </div>
+
+    <div id="p2-container" class="player-container">
+        <div class="info-panel">
+            <div class="next-hint" style="color:var(--p2-color)"><span id="p2-label">目标</span> 找: <span id="next-2">1</span></div>
+            <div class="timer" id="timer-2">00:00.00</div>
+        </div>
+        <div class="grid-wrapper">
+            <div id="grid-2" class="grid cols-3"></div>
+        </div>
+        <div id="mask-2" class="mask" onclick="tryStartGame()">点击开始</div>
+
+        <div id="finish-2" class="finished-overlay">
+            <span id="win-title-2" style="font-size:1.5rem">🎉 挑战成功!</span>
+            <span id="final-time-2" style="font-weight:bold; font-size: 2rem; margin: 10px 0;"></span>
+            <div id="wait-msg-2" class="waiting-text">等待对手完成...</div>
+            <button id="restart-btn-2" class="btn-restart" onclick="startGame()">重新开始</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const state = {
+        playing: false,
+        paused: false,
+        mode: 1,
+        size: 3,
+        maxNum: 9,
+        startTime: 0,
+        pauseTime: 0,
+        totalPausedDuration: 0,
+        timerInterval: null,
+        players: {
+            1: { current: 1, finished: false, gridId: 'grid-1', timeId: 'timer-1', nextId: 'next-1', finishId: 'finish-1', finalId: 'final-time-1' },
+            2: { current: 1, finished: false, gridId: 'grid-2', timeId: 'timer-2', nextId: 'next-2', finishId: 'finish-2', finalId: 'final-time-2' }
+        }
+    };
+
+    const btnStart = document.getElementById('btnStart');
+    const btnPause = document.getElementById('btnPause');
+    const btnEnd = document.getElementById('btnEnd');
+    const modeSelect = document.getElementById('modeSelect');
+    const diffSelect = document.getElementById('diffSelect');
+
+    window.onload = () => {
+        modeSelect.value = "1";
+        changeMode();
+    };
+
+    function tryStartGame() {
+        if (!state.playing) {
+            startGame();
+        }
+    }
+
+    function changeMode() {
+        state.mode = parseInt(modeSelect.value);
+        document.body.className = state.mode === 1 ? 'mode-1p' : 'mode-2p';
+
+        const label = document.getElementById('p2-label');
+        const finishText = document.getElementById('win-title-2');
+
+        if (state.mode === 1) {
+            label.innerText = '当前';
+            finishText.innerText = '🎉 挑战成功!';
+        } else {
+            label.innerText = '玩家2';
+            finishText.innerText = '🎉 玩家2 完成!';
+        }
+
+        resetGame();
+    }
+
+    function resetGame() {
+        stopTimer();
+        state.playing = false;
+        state.paused = false;
+        state.size = parseInt(diffSelect.value);
+        state.maxNum = state.size * state.size;
+        state.totalPausedDuration = 0;
+
+        btnStart.disabled = false;
+        btnPause.disabled = true;
+        btnEnd.disabled = true;
+        btnStart.innerText = "开始";
+        btnPause.innerText = "暂停";
+
+        [1, 2].forEach(pid => {
+            const p = state.players[pid];
+            p.current = 1;
+            p.finished = false;
+            document.getElementById(p.timeId).innerText = "00:00.00";
+            document.getElementById(p.nextId).innerText = "1";
+            document.getElementById(p.finishId).style.display = "none";
+
+            document.getElementById(`restart-btn-${pid}`).style.display = 'none';
+            document.getElementById(`wait-msg-${pid}`).style.display = 'none';
+
+            renderGrid(pid, false);
+            toggleMask(pid, true, "点击开始");
+        });
+    }
+
+    function startGame() {
+        resetGame();
+
+        state.playing = true;
+        state.paused = false;
+        state.startTime = Date.now();
+        state.totalPausedDuration = 0;
+
+        btnStart.disabled = true;
+        btnPause.disabled = false;
+        btnEnd.disabled = false;
+
+        [1, 2].forEach(pid => {
+            if (state.mode === 1 && pid === 1) return;
+            renderGrid(pid, true);
+            toggleMask(pid, false);
+        });
+
+        startTimer();
+    }
+
+    function togglePause() {
+        if (!state.playing) return;
+
+        if (state.paused) {
+            state.paused = false;
+            state.totalPausedDuration += (Date.now() - state.pauseTime);
+            btnPause.innerText = "暂停";
+            [1, 2].forEach(pid => {
+                if (state.mode === 1 && pid === 1) return;
+                if (!state.players[pid].finished) toggleMask(pid, false);
+            });
+            startTimer();
+        } else {
+            state.paused = true;
+            state.pauseTime = Date.now();
+            stopTimer();
+            btnPause.innerText = "继续";
+            [1, 2].forEach(pid => {
+                if (state.mode === 1 && pid === 1) return;
+                if (!state.players[pid].finished) toggleMask(pid, true, "暂停中");
+            });
+        }
+    }
+
+    function endGame() {
+        resetGame();
+    }
+
+    function renderGrid(pid, shuffle = true) {
+        const p = state.players[pid];
+        const gridEl = document.getElementById(p.gridId);
+        gridEl.className = `grid cols-${state.size}`;
+        gridEl.innerHTML = '';
+
+        let nums = [];
+        for (let i = 1; i <= state.maxNum; i++) nums.push(i);
+
+        if (shuffle) {
+            for (let i = nums.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [nums[i], nums[j]] = [nums[j], nums[i]];
+            }
+        }
+
+        nums.forEach(num => {
+            const cell = document.createElement('div');
+            cell.className = 'cell';
+            cell.innerText = num;
+
+            const handleInput = (e) => {
+                e.preventDefault();
+                checkClick(pid, num, cell);
+            };
+
+            cell.addEventListener('mousedown', handleInput);
+            cell.addEventListener('touchstart', handleInput, {passive: false});
+
+            gridEl.appendChild(cell);
+        });
+    }
+
+    function checkClick(pid, val, cellEl) {
+        if (!state.playing || state.paused) return;
+        const p = state.players[pid];
+        if (p.finished) return;
+
+        if (val === p.current) {
+            cellEl.classList.add('correct');
+            p.current++;
+            if (p.current <= state.maxNum) {
+                document.getElementById(p.nextId).innerText = p.current;
+            } else {
+                playerWin(pid);
+            }
+        } else {
+            if (!cellEl.classList.contains('correct')) {
+                cellEl.classList.add('shake');
+                setTimeout(() => cellEl.classList.remove('shake'), 400);
+            }
+        }
+    }
+
+    function playerWin(pid) {
+        const p = state.players[pid];
+        p.finished = true;
+        const now = Date.now();
+        const finalTimeStr = formatTime(now - state.startTime - state.totalPausedDuration);
+        document.getElementById(p.finalId).innerText = finalTimeStr;
+        document.getElementById(p.finishId).style.display = "flex";
+
+        const restartBtn = document.getElementById(`restart-btn-${pid}`);
+        const waitMsg = document.getElementById(`wait-msg-${pid}`);
+
+        if (state.mode === 1) {
+            restartBtn.style.display = "block";
+            waitMsg.style.display = "none";
+            stopAll();
+        } else {
+            const opponentPid = pid === 1 ? 2 : 1;
+            const opponent = state.players[opponentPid];
+
+            if (opponent.finished) {
+                document.getElementById(`restart-btn-1`).style.display = "block";
+                document.getElementById(`wait-msg-1`).style.display = "none";
+                document.getElementById(`restart-btn-2`).style.display = "block";
+                document.getElementById(`wait-msg-2`).style.display = "none";
+                stopAll();
+            } else {
+                restartBtn.style.display = "none";
+                waitMsg.style.display = "block";
+            }
+        }
+    }
+
+    function stopAll() {
+        stopTimer();
+        btnStart.disabled = false;
+        btnPause.disabled = true;
+        btnEnd.disabled = true;
+    }
+
+    function startTimer() {
+        if (state.timerInterval) clearInterval(state.timerInterval);
+        state.timerInterval = setInterval(() => {
+            const now = Date.now();
+            const diff = now - state.startTime - state.totalPausedDuration;
+            const timeStr = formatTime(diff);
+            [1, 2].forEach(pid => {
+                if (state.mode === 1 && pid === 1) return;
+                if (!state.players[pid].finished) {
+                    document.getElementById(state.players[pid].timeId).innerText = timeStr;
+                }
+            });
+        }, 30);
+    }
+
+    function stopTimer() {
+        if (state.timerInterval) {
+            clearInterval(state.timerInterval);
+            state.timerInterval = null;
+        }
+    }
+
+    function formatTime(ms) {
+        const minutes = Math.floor(ms / 60000);
+        const seconds = Math.floor((ms % 60000) / 1000);
+        const millis = Math.floor((ms % 1000) / 10);
+        return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}.${millis.toString().padStart(2, '0')}`;
+    }
+
+    function toggleMask(pid, show, text = "") {
+        const mask = document.getElementById(`mask-${pid}`);
+        if (show) {
+            mask.classList.remove('hidden');
+            mask.innerText = text;
+        } else {
+            mask.classList.add('hidden');
+        }
+    }
+</script>
+</body>
+</html>
