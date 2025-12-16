@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
+
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 
@@ -8,7 +9,9 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="舒尔特对战">
     <meta name="theme-color" content="#f5f7fa">
-    <title>舒尔特方格 - 全屏版</title>
+    <title>舒尔特方格 - 亲子小游戏</title>
+    <script charset="UTF-8" id="LA_COLLECT" src="//sdk.51.la/js-sdk-pro.min.js"></script>
+    <script>LA.init({id:"3OOEn78gCvhHNTw3",ck:"3OOEn78gCvhHNTw3",autoTrack:true})</script>
     <style>
         :root {
             --bg-color: #f5f7fa;
@@ -19,6 +22,8 @@
             --primary: #2196F3;
             --p1-color: #FF9800;
             --p2-color: #4CAF50;
+            --cd-num-color: #F44336;
+            --cd-go-color: #4CAF50;
         }
 
         * {
@@ -26,7 +31,6 @@
             user-select: none;
             -webkit-user-select: none;
             touch-action: manipulation;
-            /* 禁止长按弹出菜单 */
             -webkit-touch-callout: none;
         }
 
@@ -39,9 +43,6 @@
             display: flex;
             flex-direction: column;
             overflow: hidden;
-            /* PWA 模式下，状态栏会悬浮在内容上方
-               因此需要增加一点顶部 padding 防止遮挡设置栏
-            */
             padding-top: max(env(safe-area-inset-top), 15px);
             padding-bottom: env(safe-area-inset-bottom, 20px);
         }
@@ -53,12 +54,16 @@
             background: #fff;
             box-shadow: 0 2px 5px rgba(0,0,0,0.05);
             display: flex;
-            justify-content: center;
+            justify-content: space-between;
             align-items: center;
-            gap: 15px;
             z-index: 100;
             height: 50px;
             border-radius: 0 0 12px 12px;
+        }
+
+        .settings-left {
+            display: flex;
+            gap: 10px;
         }
 
         select {
@@ -68,6 +73,24 @@
             border: 1px solid #ddd;
             background-color: #f9f9f9;
         }
+
+        /* 安装按钮 */
+        .btn-install {
+            background: rgba(33, 150, 243, 0.1);
+            border: 1px solid var(--primary);
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            color: var(--primary);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            font-weight: bold;
+            transition: all 0.2s;
+        }
+        .btn-install:active { background: rgba(33, 150, 243, 0.2); transform: scale(0.95); }
+        .btn-install svg { width: 14px; height: 14px; fill: currentColor; }
 
         /* --- 游戏主区域 --- */
         .game-area {
@@ -80,9 +103,7 @@
             padding: 5px;
         }
 
-        .mode-1p .game-area {
-            justify-content: center;
-        }
+        .mode-1p .game-area { justify-content: center; }
 
         .player-container {
             display: flex;
@@ -130,10 +151,7 @@
 
         .mode-2p .timer { font-size: 1.2rem; }
 
-        .next-hint {
-            font-size: 0.8rem;
-            color: #666;
-        }
+        .next-hint { font-size: 0.8rem; color: #666; }
 
         /* --- 网格系统 --- */
         .grid-wrapper {
@@ -159,16 +177,8 @@
             aspect-ratio: 1 / 1;
         }
 
-        /* 尺寸限制 */
-        .mode-1p .grid {
-            max-height: 55dvh;
-            max-width: 90vw;
-        }
-
-        .mode-2p .grid {
-            max-height: 35dvh;
-            max-width: 80vw;
-        }
+        .mode-1p .grid { max-height: 55dvh; max-width: 90vw; }
+        .mode-2p .grid { max-height: 35dvh; max-width: 80vw; }
 
         .cols-3 { grid-template-columns: repeat(3, 1fr); }
         .cols-4 { grid-template-columns: repeat(4, 1fr); }
@@ -216,10 +226,7 @@
             padding-top: 5px;
         }
 
-        .mode-2p .controls-bar {
-            height: 44px;
-            gap: 10px;
-        }
+        .mode-2p .controls-bar { height: 44px; gap: 10px; }
 
         .btn {
             border: none;
@@ -243,8 +250,8 @@
         .btn-pause { background-color: #FFC107; color: #333; }
         .btn-end { background-color: #F44336; }
 
-        /* --- 遮罩层与结束界面 --- */
-        .mask, .finished-overlay {
+        /* --- 遮罩层、结束界面、倒计时、引导层 --- */
+        .mask, .finished-overlay, .countdown-overlay, .guide-overlay {
             position: absolute;
             top: 0; left: 0; right: 0; bottom: 0;
             display: flex;
@@ -264,10 +271,7 @@
             font-weight: bold;
             cursor: pointer;
         }
-        .mask:active {
-            background: rgba(230, 230, 230, 0.9);
-            transform: scale(0.98);
-        }
+        .mask:active { background: rgba(230, 230, 230, 0.9); transform: scale(0.98); }
 
         .finished-overlay {
             background: rgba(76, 175, 80, 0.95);
@@ -276,6 +280,100 @@
             z-index: 25;
             display: none;
         }
+
+        /* 倒计时 */
+        .countdown-overlay {
+            background: rgba(255, 255, 255, 0.9);
+            z-index: 30;
+            display: none;
+            justify-content: center;
+            align-items: center;
+        }
+        .cd-text { font-size: 7rem; font-weight: 900; color: var(--cd-num-color); text-shadow: none; }
+        .countdown-overlay.go-state .cd-text { color: var(--cd-go-color); }
+        .cd-text.animate { animation: pop 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        @keyframes pop {
+            0% { transform: scale(0.5); opacity: 0; }
+            50% { transform: scale(1.1); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        /* --- 安装引导层样式 --- */
+        .guide-overlay {
+            background: rgba(0, 0, 0, 0.85);
+            z-index: 9999;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            color: #fff;
+            padding: 20px;
+        }
+        
+        .guide-box {
+            background: #333;
+            border-radius: 16px;
+            padding: 20px;
+            max-width: 320px;
+            width: 90%;
+            position: relative;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            border: 1px solid #555;
+        }
+
+        .guide-title { font-size: 1.2rem; font-weight: bold; color: #FFD700; margin-bottom: 15px; }
+        .guide-step { font-size: 0.95rem; margin: 14px 0; display: flex; align-items: center; text-align: left; line-height: 1.4; }
+        
+        /* 引导图标样式优化 */
+        .guide-icon { 
+            display: inline-flex; 
+            align-items: center; 
+            justify-content: center;
+            background: rgba(255,255,255,0.15); 
+            padding: 6px 8px; 
+            border-radius: 6px; 
+            margin: 0 5px; 
+            font-size: 0.9rem;
+            vertical-align: middle;
+            line-height: 1;
+        }
+        
+        /* 微信右上角菜单图标 (...) */
+        .wechat-menu-icon { font-weight: 900; letter-spacing: 1px; font-size: 1.1rem; }
+
+        /* iOS 分享图标 SVG */
+        .share-icon-svg { width: 1.3em; height: 1.3em; fill: currentColor; position: relative; top: -1px; }
+        
+        .txt-share { margin-left: 4px; font-weight: bold; }
+
+        .guide-btn-close { margin-top: 20px; background: var(--primary); border: none; padding: 10px 30px; color: white; border-radius: 20px; font-weight: bold; cursor: pointer; }
+
+        /* 微信箭头：指向右上角 */
+        .arrow-wx {
+            position: fixed; top: 10px; right: 20px;
+            width: 0; height: 0;
+            border-left: 10px solid transparent;
+            border-right: 10px solid transparent;
+            border-bottom: 15px solid #FFD700;
+            animation: floatUp 1s infinite;
+            display: none;
+            z-index: 10000;
+        }
+        
+        /* iOS Safari 箭头：指向底部中心 */
+        .arrow-ios {
+            position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+            width: 0; height: 0;
+            border-left: 15px solid transparent;
+            border-right: 15px solid transparent;
+            border-top: 15px solid #FFD700;
+            animation: floatDown 1s infinite;
+            display: none;
+            z-index: 10000;
+        }
+
+        @keyframes floatUp { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-10px)} }
+        @keyframes floatDown { 0%,100%{transform:translateX(-50%) translateY(0)} 50%{transform:translateX(-50%) translateY(10px)} }
+
         .hidden { display: none !important; }
 
         .btn-restart {
@@ -296,27 +394,41 @@
         .mode-2p #finish-1 .btn-restart { transform: rotate(180deg); }
         .mode-2p #finish-1 .btn-restart:active { transform: rotate(180deg) scale(0.95); }
 
-        .waiting-text {
-            font-size: 1rem;
-            opacity: 0.9;
-            margin-top: 10px;
-            font-style: italic;
-        }
+        .waiting-text { font-size: 1rem; opacity: 0.9; margin-top: 10px; font-style: italic; }
 
     </style>
 </head>
 <body class="mode-1p">
 
 <div class="settings-bar">
-    <select id="modeSelect" onchange="changeMode()">
-        <option value="1" selected>👤 单人模式</option>
-        <option value="2">👥 双人对战</option>
-    </select>
-    <select id="diffSelect" onchange="resetGame()">
-        <option value="3">3阶 (3x3)</option>
-        <option value="4">4阶 (4x4)</option>
-        <option value="5">5阶 (5x5)</option>
-    </select>
+    <div class="settings-left">
+        <select id="modeSelect" onchange="changeMode()">
+            <option value="1" selected>👤 单人模式</option>
+            <option value="2">👥 双人对战</option>
+        </select>
+        <select id="diffSelect" onchange="resetGame()">
+            <option value="3">3阶</option>
+            <option value="4">4阶</option>
+            <option value="5">5阶</option>
+        </select>
+    </div>
+    <button id="installBtn" class="btn-install" onclick="showGuide()">
+        <svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+        安装
+    </button>
+</div>
+
+<div id="guideOverlay" class="guide-overlay" onclick="hideGuide()">
+    <div class="arrow-wx" id="arrowWx"></div>
+    
+    <div class="guide-box" onclick="event.stopPropagation()">
+        <div class="guide-title" id="guideTitle">📲 安装到桌面</div>
+        <div id="guideContent">
+            </div>
+        <button class="guide-btn-close" onclick="hideGuide()">知道了</button>
+    </div>
+
+    <div class="arrow-ios" id="arrowIos"></div>
 </div>
 
 <div class="game-area">
@@ -328,18 +440,21 @@
         <div class="grid-wrapper">
             <div id="grid-1" class="grid cols-3"></div>
         </div>
-        <div id="mask-1" class="mask" onclick="tryStartGame()">点击开始</div>
+        <div id="mask-1" class="mask" onclick="handleStartClick()">点击开始</div>
+        <div id="countdown-1" class="countdown-overlay">
+            <div class="cd-text">3</div>
+        </div>
 
         <div id="finish-1" class="finished-overlay">
             <span style="font-size:1.2rem">🎉 玩家1 完成!</span>
             <span id="final-time-1" style="font-weight:bold; font-size: 1.5rem; margin: 5px 0;"></span>
             <div id="wait-msg-1" class="waiting-text">等待对手完成...</div>
-            <button id="restart-btn-1" class="btn-restart" onclick="startGame()">重新开始</button>
+            <button id="restart-btn-1" class="btn-restart" onclick="handleStartClick()">重新开始</button>
         </div>
     </div>
 
     <div class="controls-bar">
-        <button id="btnStart" class="btn btn-start" onclick="startGame()">开始</button>
+        <button id="btnStart" class="btn btn-start" onclick="handleStartClick()">开始</button>
         <button id="btnPause" class="btn btn-pause" onclick="togglePause()" disabled>暂停</button>
         <button id="btnEnd" class="btn btn-end" onclick="endGame()" disabled>结束</button>
     </div>
@@ -352,13 +467,16 @@
         <div class="grid-wrapper">
             <div id="grid-2" class="grid cols-3"></div>
         </div>
-        <div id="mask-2" class="mask" onclick="tryStartGame()">点击开始</div>
+        <div id="mask-2" class="mask" onclick="handleStartClick()">点击开始</div>
+        <div id="countdown-2" class="countdown-overlay">
+            <div class="cd-text">3</div>
+        </div>
 
         <div id="finish-2" class="finished-overlay">
             <span id="win-title-2" style="font-size:1.5rem">🎉 挑战成功!</span>
             <span id="final-time-2" style="font-weight:bold; font-size: 2rem; margin: 10px 0;"></span>
             <div id="wait-msg-2" class="waiting-text">等待对手完成...</div>
-            <button id="restart-btn-2" class="btn-restart" onclick="startGame()">重新开始</button>
+            <button id="restart-btn-2" class="btn-restart" onclick="handleStartClick()">重新开始</button>
         </div>
     </div>
 </div>
@@ -366,6 +484,7 @@
 <script>
     const state = {
         playing: false,
+        countingDown: false,
         paused: false,
         mode: 1,
         size: 3,
@@ -375,8 +494,8 @@
         totalPausedDuration: 0,
         timerInterval: null,
         players: {
-            1: { current: 1, finished: false, gridId: 'grid-1', timeId: 'timer-1', nextId: 'next-1', finishId: 'finish-1', finalId: 'final-time-1' },
-            2: { current: 1, finished: false, gridId: 'grid-2', timeId: 'timer-2', nextId: 'next-2', finishId: 'finish-2', finalId: 'final-time-2' }
+            1: { current: 1, finished: false, gridId: 'grid-1', timeId: 'timer-1', nextId: 'next-1', finishId: 'finish-1', finalId: 'final-time-1', countdownId: 'countdown-1' },
+            2: { current: 1, finished: false, gridId: 'grid-2', timeId: 'timer-2', nextId: 'next-2', finishId: 'finish-2', finalId: 'final-time-2', countdownId: 'countdown-2' }
         }
     };
 
@@ -385,15 +504,146 @@
     const btnEnd = document.getElementById('btnEnd');
     const modeSelect = document.getElementById('modeSelect');
     const diffSelect = document.getElementById('diffSelect');
+    const installBtn = document.getElementById('installBtn');
+    
+    // 引导相关元素
+    const guideOverlay = document.getElementById('guideOverlay');
+    const guideContent = document.getElementById('guideContent');
+    const arrowWx = document.getElementById('arrowWx');
+    const arrowIos = document.getElementById('arrowIos');
 
     window.onload = () => {
         modeSelect.value = "1";
         changeMode();
+        checkPWAStatus();
     };
 
-    function tryStartGame() {
-        if (!state.playing) {
+    // --- PWA与引导逻辑 ---
+    function checkPWAStatus() {
+        // 如果已经是全屏模式(PWA)，隐藏安装按钮
+        const isStandalone = window.navigator.standalone || window.matchMedia('(display-mode: standalone)').matches;
+        if (isStandalone) {
+            installBtn.style.display = 'none';
+        }
+    }
+
+    function showGuide() {
+        const ua = navigator.userAgent.toLowerCase();
+        const isWeChat = ua.includes('micromessenger');
+        const isIOS = /iphone|ipad|ipod/.test(ua);
+        const isAndroid = /android/.test(ua);
+
+        // 重置状态
+        arrowWx.style.display = 'none';
+        arrowIos.style.display = 'none';
+        guideOverlay.style.justifyContent = 'center'; 
+        guideContent.innerHTML = '';
+
+        // iOS/WeChat 指南针图标 (Blue background + White compass)
+        const compassIcon = `<svg class="share-icon-svg" viewBox="0 0 24 24" style="color: #2487F6;"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M6 18l3.5-8.5L18 6l-3.5 8.5L6 18zm6-7c-.55 0-1 .45-1 1s.45 1 1 1 1-.45 1-1-.45-1-1-1z" fill="#fff"/></svg>`;
+
+        // iOS 原生分享图标
+        const iosShareIcon = `<svg class="share-icon-svg" viewBox="0 0 24 24" fill="currentColor"><path d="M15 8h2.01V20H7V8h2V6H7c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-2v2zM12 2L8 6h3v9h2V6h3L12 2z"/></svg>`;
+        
+        // iOS 添加图标
+        const iosAddIcon = `<svg class="share-icon-svg" viewBox="0 0 24 24" fill="currentColor"><path d="M18 13h-5v5c0 .55-.45 1-1 1s-1-.45-1-1v-5H6c-.55 0-1-.45-1-1s.45-1 1-1h5V6c0-.55.45-1 1-1s1 .45 1 1v5h5c.55 0 1 .45 1 1s-.45 1-1 1z" stroke="currentColor" stroke-width="1"/></svg>`;
+
+        if (isWeChat) {
+            // 微信环境：提示右上角，精准图标
+            arrowWx.style.display = 'block';
+            guideOverlay.style.justifyContent = 'flex-start'; // 靠上显示
+            guideOverlay.style.paddingTop = '60px';
+            guideContent.innerHTML = `
+                <div class="guide-step">1. 点击右上角的 <span class="guide-icon wechat-menu-icon">•••</span></div>
+                <div class="guide-step">2. 选择 <span class="guide-icon">${compassIcon} 用默认浏览器打开</span></div>
+                <div class="guide-step">3. 即可在浏览器中添加至桌面</div>
+            `;
+        } else if (isIOS) {
+            // iOS Safari环境：提示底部添加
+            arrowIos.style.display = 'block';
+            guideOverlay.style.justifyContent = 'flex-end'; // 靠下显示
+            guideOverlay.style.paddingBottom = '80px';
+            guideContent.innerHTML = `
+                <div class="guide-step">1. 点击底部的分享按键 <span class="guide-icon">${iosShareIcon}<span class="txt-share"></span></span></div>
+                <div class="guide-step">2. 下滑找到 <span class="guide-icon">添加到主屏幕    ${iosAddIcon}</span></div>
+                <div class="guide-step">3. 即可全屏运行，体验更好！</div>
+            `;
+        } else {
+            // 安卓或其他通用环境
+            guideContent.innerHTML = `
+                <div class="guide-step">1. 点击浏览器菜单 <span class="guide-icon">⋮</span></div>
+                <div class="guide-step">2. 选择 <span class="guide-icon">安装应用</span> 或 <span class="guide-icon">添加到桌面</span></div>
+                <div class="guide-step">3. 即可像App一样全屏运行</div>
+            `;
+        }
+
+        guideOverlay.style.display = 'flex';
+    }
+
+    function hideGuide() {
+        guideOverlay.style.display = 'none';
+    }
+
+    // --- 核心入口 ---
+    function handleStartClick() {
+        if (state.playing || state.countingDown) return;
+
+        if (state.mode === 1) {
+            resetGame(false);
             startGame();
+        } else {
+            startCountdownSequence();
+        }
+    }
+
+    function startCountdownSequence() {
+        state.countingDown = true;
+        resetGame(false);
+        btnStart.disabled = true;
+
+        [1, 2].forEach(pid => {
+            if (state.mode === 1 && pid === 1) return;
+            const overlay = document.getElementById(state.players[pid].countdownId);
+            overlay.style.display = 'flex';
+            overlay.classList.remove('go-state');
+            updateCountdownText(overlay, "3");
+        });
+
+        let count = 3;
+        const timer = setInterval(() => {
+            count--;
+            if (count > 0) {
+                [1, 2].forEach(pid => {
+                    if (state.mode === 1 && pid === 1) return;
+                    const overlay = document.getElementById(state.players[pid].countdownId);
+                    updateCountdownText(overlay, count);
+                });
+            } else if (count === 0) {
+                [1, 2].forEach(pid => {
+                    if (state.mode === 1 && pid === 1) return;
+                    const overlay = document.getElementById(state.players[pid].countdownId);
+                    overlay.classList.add('go-state');
+                    updateCountdownText(overlay, "GO!");
+                });
+            } else {
+                clearInterval(timer);
+                [1, 2].forEach(pid => {
+                    if (state.mode === 1 && pid === 1) return;
+                    document.getElementById(state.players[pid].countdownId).style.display = 'none';
+                });
+                state.countingDown = false;
+                startGame();
+            }
+        }, 1000);
+    }
+
+    function updateCountdownText(overlayEl, text) {
+        const textEl = overlayEl.querySelector('.cd-text');
+        if(textEl) {
+            textEl.innerText = text;
+            textEl.classList.remove('animate');
+            void textEl.offsetWidth;
+            textEl.classList.add('animate');
         }
     }
 
@@ -415,7 +665,7 @@
         resetGame();
     }
 
-    function resetGame() {
+    function resetGame(showMask = true) {
         stopTimer();
         state.playing = false;
         state.paused = false;
@@ -436,18 +686,22 @@
             document.getElementById(p.timeId).innerText = "00:00.00";
             document.getElementById(p.nextId).innerText = "1";
             document.getElementById(p.finishId).style.display = "none";
+            document.getElementById(p.countdownId).style.display = "none";
 
             document.getElementById(`restart-btn-${pid}`).style.display = 'none';
             document.getElementById(`wait-msg-${pid}`).style.display = 'none';
 
-            renderGrid(pid, false);
-            toggleMask(pid, true, "点击开始");
+            renderGrid(pid, true);
+
+            if (showMask) {
+                toggleMask(pid, true, "点击开始");
+            } else {
+                toggleMask(pid, false);
+            }
         });
     }
 
     function startGame() {
-        resetGame();
-
         state.playing = true;
         state.paused = false;
         state.startTime = Date.now();
@@ -456,12 +710,6 @@
         btnStart.disabled = true;
         btnPause.disabled = false;
         btnEnd.disabled = false;
-
-        [1, 2].forEach(pid => {
-            if (state.mode === 1 && pid === 1) return;
-            renderGrid(pid, true);
-            toggleMask(pid, false);
-        });
 
         startTimer();
     }
@@ -491,7 +739,7 @@
     }
 
     function endGame() {
-        resetGame();
+        resetGame(true);
     }
 
     function renderGrid(pid, shuffle = true) {
@@ -582,6 +830,7 @@
 
     function stopAll() {
         stopTimer();
+        state.playing = false; // 核心修复：确保重置状态
         btnStart.disabled = false;
         btnPause.disabled = true;
         btnEnd.disabled = true;
